@@ -1,5 +1,5 @@
 package main
-import ("fmt";"net/http";"os";"sort";"strconv";"strings";"sync";"time")
+import ("fmt";"net/http";"os";"sort";"strconv";"sync";"time")
 func main() {
 	if len(os.Args) < 2 { fmt.Fprintln(os.Stderr,"Usage: http-bench <url> [concurrency] [requests]"); os.Exit(1) }
 	url := os.Args[1]; concurrency := 10; requests := 100
@@ -25,33 +25,23 @@ func main() {
 			}
 		}()
 	}
-	// Wait for all to finish
 	for i := 0; i < concurrency; i++ { <-done }
 	close(results)
 	duration := time.Since(start).Seconds()
 	var times []float64; statusCount := make(map[int]int); fails := 0
-	for r := range results {
-		times = append(times, r.ms)
-		if r.err { fails++ } else { statusCount[r.status]++ }
-	}
+	for r := range results { times = append(times, r.ms); if r.err { fails++ } else { statusCount[r.status]++ } }
 	sort.Float64s(times)
-	var total float64
-	for _, v := range times { total += v }
-	avg := total / float64(len(times))
-	rps := float64(requests) / duration
-	var p50, p90, p95, p99 float64
-	if len(times) > 0 {
-		p50 = percentile(times, 50); p90 = percentile(times, 90)
-		p95 = percentile(times, 95); p99 = percentile(times, 99)
-	}
+	var total float64; for _, v := range times { total += v }
+	avg := total / float64(len(times)); rps := float64(requests) / duration
 	min, max := 0.0, 0.0
 	if len(times) > 0 { min = times[0]; max = times[len(times)-1] }
+	p50 := pctl(times, 50); p90 := pctl(times, 90); p95 := pctl(times, 95); p99 := pctl(times, 99)
 	fmt.Printf(`{"url":"%s","requests":%d,"concurrency":%d,"duration_sec":%.2f,"rps":%.1f,"min_ms":%.1f,"max_ms":%.1f,"avg_ms":%.1f,"p50_ms":%.1f,"p90_ms":%.1f,"p95_ms":%.1f,"p99_ms":%.1f,"fails":%d,"statuses":{`, url, requests, concurrency, duration, rps, min, max, avg, p50, p90, p95, p99, fails)
 	first := true
 	for k, v := range statusCount { if !first { fmt.Print(",") }; first = false; fmt.Printf(`"%d":%d`, k, v) }
 	fmt.Println(`}}`)
 }
-func percentile(data []float64, p int) float64 {
+func pctl(data []float64, p int) float64 {
 	if len(data) == 0 { return 0 }
 	idx := int(float64(len(data)) * float64(p) / 100.0)
 	if idx >= len(data) { idx = len(data) - 1 }
